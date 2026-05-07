@@ -1,49 +1,47 @@
-import { Router, type IRouter } from "express";
-import { db, vpnKeysTable, vipCodesTable, keyCommentsTable } from "@workspace/db";
+import { Router } from "express";
+import { db } from "@workspace/db";
+import { extraKeys, vipUsers, vipKeys, accessLogs } from "@workspace/db";
+import { sql, eq } from "drizzle-orm";
 
-const router: IRouter = Router();
+const router = Router();
 
-router.get("/analytics/overview", async (_req, res): Promise<void> => {
-  const [keys, vipCodes, comments] = await Promise.all([
-    db.select().from(vpnKeysTable),
-    db.select().from(vipCodesTable),
-    db.select().from(keyCommentsTable),
-  ]);
+router.get("/analytics", async (_req, res) => {
+  const [keysCount] = await db.select({ count: sql<number>`count(*)` }).from(extraKeys);
+  const [vipCount] = await db.select({ count: sql<number>`count(*)` }).from(vipUsers);
+  const [vipKeysCount] = await db.select({ count: sql<number>`count(*)` }).from(vipKeys);
+
+  const protocolRows = await db.select({
+    protocol: extraKeys.protocol,
+    count: sql<number>`count(*)`,
+  }).from(extraKeys).groupBy(extraKeys.protocol);
+
+  const dayRows = await db.select({
+    day: extraKeys.day,
+    count: sql<number>`count(*)`,
+  }).from(extraKeys).groupBy(extraKeys.day);
+
+  const recentKeys = await db.select().from(extraKeys).orderBy(sql`created_at desc`).limit(5);
+
+  const [adminAttempts] = await db.select({ count: sql<number>`count(*)` }).from(accessLogs).where(eq(accessLogs.action, "admin_login"));
+  const [vipLogins] = await db.select({ count: sql<number>`count(*)` }).from(accessLogs).where(eq(accessLogs.action, "vip_login"));
+  const [tokenExhaustions] = await db.select({ count: sql<number>`count(*)` }).from(accessLogs).where(eq(accessLogs.action, "ai_token_exhausted"));
 
   const keysByProtocol: Record<string, number> = {};
+  for (const r of protocolRows) keysByProtocol[r.protocol ?? "unknown"] = Number(r.count);
+
   const keysByDay: Record<string, number> = {};
-  for (const k of keys) {
-    keysByProtocol[k.protocol] = (keysByProtocol[k.protocol] || 0) + 1;
-    keysByDay[k.dayOfWeek] = (keysByDay[k.dayOfWeek] || 0) + 1;
-  }
-
-  const activeVipCodes = vipCodes.filter(
-    (v) => v.isActive && (!v.expiresAt || new Date(v.expiresAt) > new Date())
-  ).length;
-
-  const recentKeys = keys
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .slice(0, 5)
-    .map((k) => ({
-      id: k.id,
-      name: k.name,
-      protocol: k.protocol,
-      configUrl: k.configUrl,
-      label: k.label ?? undefined,
-      dayOfWeek: k.dayOfWeek,
-      isActive: k.isActive,
-      copyProtected: k.copyProtected,
-      createdAt: k.createdAt.toISOString(),
-    }));
+  for (const r of dayRows) keysByDay[r.day] = Number(r.count);
 
   res.json({
-    totalKeys: keys.length,
-    totalVipCodes: vipCodes.length,
-    activeVipCodes,
+    totalKeys: Number(keysCount.count),
+    totalVipUsers: Number(vipCount.count),
+    totalVipKeys: Number(vipKeysCount.count),
     keysByProtocol,
     keysByDay,
     recentKeys,
-    totalComments: comments.length,
+    adminAttempts: Number(adminAttempts.count),
+    vipLogins: Number(vipLogins.count),
+    tokenExhaustions: Number(tokenExhaustions.count),
   });
 });
 

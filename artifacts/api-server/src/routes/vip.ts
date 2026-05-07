@@ -1,88 +1,102 @@
-import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
-import { db, vipCodesTable } from "@workspace/db";
-import {
-  VerifyVipCodeBody,
-  CreateVipCodeBody,
-  DeleteVipCodeParams,
-} from "@workspace/api-zod";
+import { Router } from "express";
+import { db } from "@workspace/db";
+import { vipUsers, vipKeys, accessLogs } from "@workspace/db";
+import { eq, sql } from "drizzle-orm";
 
-const router: IRouter = Router();
+const router = Router();
 
-router.post("/vip/verify", async (req, res): Promise<void> => {
-  const parsed = VerifyVipCodeBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
-  const { code, deviceId } = parsed.data;
-  const [vip] = await db.select().from(vipCodesTable).where(eq(vipCodesTable.code, code));
-  if (!vip || !vip.isActive) {
-    res.json({ valid: false, message: "Invalid or inactive VIP code" });
-    return;
-  }
-  if (vip.expiresAt && new Date(vip.expiresAt) < new Date()) {
-    res.json({ valid: false, message: "VIP code has expired" });
-    return;
-  }
-  if (vip.deviceId && vip.deviceId !== deviceId) {
-    res.json({ valid: false, message: "VIP code is bound to another device" });
-    return;
-  }
-  if (!vip.deviceId) {
-    await db.update(vipCodesTable).set({ deviceId }).where(eq(vipCodesTable.id, vip.id));
-  }
-  res.json({
-    valid: true,
-    expiresAt: vip.expiresAt?.toISOString() ?? undefined,
-    message: "VIP code verified successfully",
-  });
-});
+router.post("/vip/login", async (req, res) => {
+  const { code, deviceId } = req.body as { code: string; deviceId: string };
+  const ip = req.headers["x-forwarded-for"]?.toString() || req.socket.remoteAddress || "";
+  const ua = req.headers["user-agent"] || "";
 
-router.get("/vip", async (_req, res): Promise<void> => {
-  const codes = await db.select().from(vipCodesTable);
-  res.json(codes.map(formatCode));
-});
-
-router.post("/vip", async (req, res): Promise<void> => {
-  const parsed = CreateVipCodeBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
+  const [user] = await db.select().from(vipUsers).where(eq(vipUsers.code, code)).limit(1);
+  if (!user) {
+    await db.insert(accessLogs).values({ action: "vip_login", success: false, message: "INVALID_CODE", ip, userAgent: ua, deviceId });
+    res.json({ ok: false, error: "INVALID_CODE" });
     return;
   }
-  const [code] = await db
-    .insert(vipCodesTable)
-    .values({
-      code: parsed.data.code,
-      expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : undefined,
-    })
-    .returning();
-  res.status(201).json(formatCode(code));
-});
-
-router.delete("/vip/:id", async (req, res): Promise<void> => {
-  const params = DeleteVipCodeParams.safeParse(req.params);
-  if (!params.success) {
-    res.status(400).json({ error: params.error.message });
+  if (user.expiresAt && new Date(user.expiresAt) < new Date()) {
+    await db.insert(accessLogs).values({ action: "vip_login", userId: user.id, success: false, message: "EXPIRED", ip, userAgent: ua, deviceId });
+    res.json({ ok: false, error: "EXPIRED" });
     return;
   }
-  const [code] = await db.delete(vipCodesTable).where(eq(vipCodesTable.id, params.data.id)).returning();
-  if (!code) {
-    res.status(404).json({ error: "VIP code not found" });
+  if (user.isDeviceBound && user.deviceId && user.deviceId !== deviceId) {
+    await db.insert(accessLogs).values({ action: "vip_login", userId: user.id, success: false, message: "DEVICE_BLOCKED", ip, userAgent: ua, deviceId });
+    res.json({ ok: false, error: "DEVICE_BLOCKED" });
     return;
   }
-  res.sendStatus(204);
-});
 
-function formatCode(c: typeof vipCodesTable.$inferSelect) {
-  return {
-    id: c.id,
-    code: c.code,
-    deviceId: c.deviceId ?? undefined,
-    expiresAt: c.expiresAt?.toISOString() ?? undefined,
-    isActive: c.isActive,
-    createdAt: c.createdAt.toISOString(),
+  const updates: Record<string, unknown> = {
+    loginCount: sql`login_count + 1`,
+    lastLoginAt: new Date(),
   };
-}
+  if (!user.isDeviceBound && !user.deviceId) {
+    updates.deviceId = deviceId;
+    updates.isDeviceBound = true;
+  }
+  const [updated] = await db.update(vipUsers).set(updates).where(eq(vipUsers.id, user.id)).returning();
+  await db.insert(accessLogs).values({ action: "vip_login", userId: user.id, success: true, message: "OK", ip, userAgent: ua, deviceId });
+  res.json({ ok: true, user: updated });
+});
+
+router.get("/vip/users", async (_req, res) => {
+  const rows = await db.select().from(vipUsers).orderBy(vipUsers.createdAt);
+  res.json(rows);
+});
+
+router.post("/vip/users", async (req, res) => {
+  const b = req.body as { nickname: string; code: string; telegram?: string; expiresAt?: string };
+  const referralCode = "REF-" + Math.random().toString(36).substring(2, 10).toUpperCase();
+  const [u] = await db.insert(vipUsers).values({
+    nickname: b.nickname, code: b.code, telegram: b.telegram ?? null,
+    expiresAt: b.expiresAt ? new Date(b.expiresAt) : null, referralCode,
+  }).returning();
+  res.status(201).json(u);
+});
+
+router.patch("/vip/users/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  const b = req.body as { nickname?: string; telegram?: string | null; expiresAt?: string | null };
+  const up: Record<string, unknown> = {};
+  if (b.nickname !== undefined) up.nickname = b.nickname;
+  if ("telegram" in b) up.telegram = b.telegram ?? null;
+  if ("expiresAt" in b) up.expiresAt = b.expiresAt ? new Date(b.expiresAt) : null;
+  const [u] = await db.update(vipUsers).set(up).where(eq(vipUsers.id, id)).returning();
+  res.json(u);
+});
+
+router.delete("/vip/users/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  await db.delete(vipKeys).where(eq(vipKeys.userId, id));
+  await db.delete(vipUsers).where(eq(vipUsers.id, id));
+  res.json({ ok: true });
+});
+
+router.patch("/vip/users/:id/unbind", async (req, res) => {
+  const id = Number(req.params.id);
+  await db.update(vipUsers).set({ deviceId: null, isDeviceBound: false }).where(eq(vipUsers.id, id));
+  res.json({ ok: true, message: "Device unbound" });
+});
+
+router.get("/vip/keys", async (req, res) => {
+  const userId = req.query.userId ? Number(req.query.userId) : undefined;
+  const rows = userId
+    ? await db.select().from(vipKeys).where(eq(vipKeys.userId, userId)).orderBy(vipKeys.createdAt)
+    : await db.select().from(vipKeys).orderBy(vipKeys.createdAt);
+  res.json(rows);
+});
+
+router.post("/vip/keys", async (req, res) => {
+  const b = req.body as { userId: number; keyValue: string; label: string; protocol?: string };
+  const [k] = await db.insert(vipKeys).values({ userId: b.userId, keyValue: b.keyValue, label: b.label, protocol: b.protocol ?? null }).returning();
+  await db.update(vipUsers).set({ keyCount: sql`key_count + 1` }).where(eq(vipUsers.id, b.userId));
+  res.status(201).json(k);
+});
+
+router.delete("/vip/keys/:id", async (req, res) => {
+  await db.delete(vipKeys).where(eq(vipKeys.id, Number(req.params.id)));
+  res.json({ ok: true });
+});
 
 export default router;

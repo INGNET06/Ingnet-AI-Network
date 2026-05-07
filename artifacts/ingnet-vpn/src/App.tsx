@@ -5,39 +5,29 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/theme-context";
 import { VipProvider } from "@/lib/vip-context";
 import { LangProvider } from "@/lib/lang-context";
-import { Layout } from "@/components/layout";
+import { MainLayout } from "@/components/main-layout";
 
-import Home from "@/pages/home";
-import KeysBrowser from "@/pages/keys";
-import Analytics from "@/pages/analytics";
-import AdminLayout from "@/pages/admin/index";
+import MainPage from "@/pages/main";
+import EngineerPage from "@/pages/engineer";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      refetchOnWindowFocus: false,
-    },
-  },
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30000 } },
 });
 
 function Router() {
   return (
-    <Layout>
+    <MainLayout>
       <Switch>
-        <Route path="/" component={Home} />
-        <Route path="/keys" component={KeysBrowser} />
-        <Route path="/analytics" component={Analytics} />
-        <Route path="/admin" component={AdminLayout} />
-        <Route path="/admin/:rest*" component={AdminLayout} />
+        <Route path="/" component={MainPage} />
+        <Route path="/engineer" component={EngineerPage} />
         <Route component={NotFound} />
       </Switch>
-    </Layout>
+    </MainLayout>
   );
 }
 
-function App() {
+export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <LangProvider>
@@ -55,5 +45,3 @@ function App() {
     </QueryClientProvider>
   );
 }
-
-export default App;

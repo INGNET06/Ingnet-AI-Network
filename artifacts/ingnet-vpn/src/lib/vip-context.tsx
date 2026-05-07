@@ -1,41 +1,31 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useState, ReactNode } from "react";
 
-interface VipContextType {
-  deviceId: string;
-  isUnlocked: boolean;
-  setUnlocked: (val: boolean) => void;
+export interface VipUser {
+  id: number;
+  nickname: string;
+  code: string;
+  telegram?: string | null;
+  expiresAt?: string | null;
+  deviceId?: string | null;
+  isDeviceBound?: boolean | null;
+  referralCode?: string | null;
+  loginCount?: number | null;
+  keyCount?: number | null;
+  lastLoginAt?: string | null;
+  createdAt?: string | null;
 }
 
-const VipContext = createContext<VipContextType>({
-  deviceId: "",
-  isUnlocked: false,
-  setUnlocked: () => null,
-});
-
-export function VipProvider({ children }: { children: React.ReactNode }) {
-  const [deviceId, setDeviceId] = useState<string>("");
-  const [isUnlocked, setUnlocked] = useState(false);
-
-  useEffect(() => {
-    let id = localStorage.getItem("device_id");
-    if (!id) {
-      id = crypto.randomUUID();
-      localStorage.setItem("device_id", id);
-    }
-    setDeviceId(id);
-    setUnlocked(localStorage.getItem("vip_unlocked") === "true");
-  }, []);
-
-  const handleSetUnlocked = (val: boolean) => {
-    setUnlocked(val);
-    localStorage.setItem("vip_unlocked", val.toString());
-  };
-
-  return (
-    <VipContext.Provider value={{ deviceId, isUnlocked, setUnlocked: handleSetUnlocked }}>
-      {children}
-    </VipContext.Provider>
-  );
+interface VipCtx {
+  vipUser: VipUser | null;
+  setVipUser: (u: VipUser | null) => void;
+  isVip: boolean;
 }
 
-export const useVip = () => useContext(VipContext);
+const VipContext = createContext<VipCtx>({ vipUser: null, setVipUser: () => {}, isVip: false });
+
+export function VipProvider({ children }: { children: ReactNode }) {
+  const [vipUser, setVipUser] = useState<VipUser | null>(null);
+  return <VipContext.Provider value={{ vipUser, setVipUser, isVip: !!vipUser }}>{children}</VipContext.Provider>;
+}
+
+export function useVip() { return useContext(VipContext); }

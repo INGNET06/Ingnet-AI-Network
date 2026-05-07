@@ -1,79 +1,78 @@
-import { Router, type IRouter } from "express";
+import { Router } from "express";
+import { db } from "@workspace/db";
+import { adminSettings } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { db, adminSettingsTable } from "@workspace/db";
-import { UpdateSettingsBody } from "@workspace/api-zod";
 
-const router: IRouter = Router();
+const router = Router();
 
-async function getOrCreateSettings() {
-  const [existing] = await db.select().from(adminSettingsTable);
-  if (existing) return existing;
-  const [created] = await db.insert(adminSettingsTable).values({}).returning();
-  return created;
+const DEFAULTS: Record<string, unknown> = {
+  admin_password: "dasada_1111",
+  unlock_sequence: ["Обычная", 10, "Steampunk", 10, "Void", 5],
+  announcement: { enabled: false, text: "🔥 Новые ключи доступны!" },
+  app_links: {
+    nekobox: "https://github.com/MatsuriDayo/NekoBoxForAndroid/releases",
+    karing: "https://github.com/KaringApp/Karing/releases",
+    v2rayng: "https://github.com/2dust/v2rayNG/releases",
+    v2raytun: "https://apps.apple.com/app/id6476628951",
+  },
+  export_format: ["txt", "json"],
+  ai_provider: "openai",
+  ai_api_key: "",
+  ai_base_url: "https://api.openai.com/v1",
+  ai_model: "gpt-4o-mini",
+  ai_system_prompt: "Ты NEXUS — внутренний ИИ-ассистент платформы INGNET VPN. Помогай администратору управлять VPN-ключами, VIP-пользователями, темами и настройками. Отвечай по-русски, кратко и по делу.",
+  ai_temperature: 0.7,
+  ai_chat_enabled: false,
+  ai_dev_mode_enabled: false,
+  ai_time_machine_enabled: false,
+  ai_api_manager_enabled: false,
+  ai_monitoring_enabled: false,
+  ai_instructions_enabled: false,
+  ai_ide_enabled: false,
+  ai_patch_enabled: false,
+  ai_autocomplete_enabled: false,
+  ai_analytics_enabled: false,
+  ai_vip_assistant_enabled: false,
+  ai_github_parser_enabled: false,
+  ai_key_recommender_enabled: false,
+  ai_threat_detector_enabled: false,
+  ai_localization_enabled: false,
+};
+
+async function ensureDefaults() {
+  for (const [key, value] of Object.entries(DEFAULTS)) {
+    try {
+      const existing = await db.select().from(adminSettings).where(eq(adminSettings.key, key)).limit(1);
+      if (existing.length === 0) {
+        await db.insert(adminSettings).values({ key, value: value as never });
+      }
+    } catch { /* skip */ }
+  }
 }
 
-router.get("/settings", async (_req, res): Promise<void> => {
-  const settings = await getOrCreateSettings();
-  res.json(formatSettings(settings));
+router.get("/settings", async (_req, res) => {
+  await ensureDefaults();
+  const rows = await db.select().from(adminSettings);
+  const map: Record<string, unknown> = {};
+  for (const row of rows) map[row.key] = row.value;
+  res.json(map);
 });
 
-router.put("/settings", async (req, res): Promise<void> => {
-  const parsed = UpdateSettingsBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
+router.patch("/settings", async (req, res) => {
+  const { key, value } = req.body as { key: string; value: unknown };
+  if (!key) {
+    res.status(400).json({ error: "key required" });
     return;
   }
-  const existing = await getOrCreateSettings();
-  const d = parsed.data;
-  const updateData: Partial<typeof adminSettingsTable.$inferInsert> = {};
-
-  const boolFields = [
-    "copyProtectionEnabled", "githubAutoImportEnabled",
-    "aiIdeEnabled", "aiModeratorEnabled", "aiInstructionsEnabled", "aiCommsEnabled",
-    "aiAnimationsEnabled", "aiFailSafeEnabled", "aiSpeedTestEnabled", "aiThemeEnabled",
-    "aiPaymentsEnabled", "aiAnalyticsEnabled", "aiCustomerSupportEnabled", "aiChatEnabled",
-  ] as const;
-
-  const strFields = [
-    "adminPassword", "currentTheme", "language",
-    "aiProviderType", "aiApiKey", "aiApiBaseUrl", "aiModel",
-  ] as const;
-
-  boolFields.forEach((f) => { if (d[f] !== undefined) (updateData as Record<string, unknown>)[f] = d[f]; });
-  strFields.forEach((f) => { if (d[f] !== undefined) (updateData as Record<string, unknown>)[f] = d[f]; });
-
-  const [updated] = await db
-    .update(adminSettingsTable)
-    .set(updateData)
-    .where(eq(adminSettingsTable.id, existing.id))
-    .returning();
-  res.json(formatSettings(updated));
+  const safeValue = (value === null || value === undefined) ? "" : value;
+  const existing = await db.select().from(adminSettings).where(eq(adminSettings.key, key)).limit(1);
+  if (existing.length > 0) {
+    await db.update(adminSettings).set({ value: safeValue as never }).where(eq(adminSettings.key, key));
+  } else {
+    await db.insert(adminSettings).values({ key, value: safeValue as never });
+  }
+  res.json({ ok: true, key, value: safeValue });
 });
 
-function formatSettings(s: typeof adminSettingsTable.$inferSelect) {
-  return {
-    adminPassword: s.adminPassword,
-    currentTheme: s.currentTheme,
-    language: s.language,
-    copyProtectionEnabled: s.copyProtectionEnabled,
-    githubAutoImportEnabled: s.githubAutoImportEnabled,
-    aiIdeEnabled: s.aiIdeEnabled,
-    aiModeratorEnabled: s.aiModeratorEnabled,
-    aiInstructionsEnabled: s.aiInstructionsEnabled,
-    aiCommsEnabled: s.aiCommsEnabled,
-    aiAnimationsEnabled: s.aiAnimationsEnabled,
-    aiFailSafeEnabled: s.aiFailSafeEnabled,
-    aiSpeedTestEnabled: s.aiSpeedTestEnabled,
-    aiThemeEnabled: s.aiThemeEnabled,
-    aiPaymentsEnabled: s.aiPaymentsEnabled,
-    aiAnalyticsEnabled: s.aiAnalyticsEnabled,
-    aiCustomerSupportEnabled: s.aiCustomerSupportEnabled,
-    aiChatEnabled: s.aiChatEnabled,
-    aiProviderType: s.aiProviderType,
-    aiApiKey: s.aiApiKey,
-    aiApiBaseUrl: s.aiApiBaseUrl,
-    aiModel: s.aiModel,
-  };
-}
-
+export { ensureDefaults };
 export default router;
