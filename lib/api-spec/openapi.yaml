@@ -22,6 +22,8 @@ tags:
     description: Key comments
   - name: analytics
     description: Analytics and statistics
+  - name: ai
+    description: AI assistant
 paths:
   /healthz:
     get:
@@ -385,6 +387,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/AnalyticsOverview"
 
+  /ai/chat:
+    post:
+      operationId: aiChat
+      tags: [ai]
+      summary: Send message to AI assistant with full platform control
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiChatRequest"
+      responses:
+        "200":
+          description: AI response with optional executed actions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiChatResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -511,6 +532,9 @@ components:
         currentTheme:
           type: string
           enum: [default, steampunk, cyberneon, void, sakura]
+        language:
+          type: string
+          enum: [ru, en]
         copyProtectionEnabled:
           type: boolean
         githubAutoImportEnabled:
@@ -537,8 +561,19 @@ components:
           type: boolean
         aiCustomerSupportEnabled:
           type: boolean
+        aiChatEnabled:
+          type: boolean
+        aiProviderType:
+          type: string
+        aiApiKey:
+          type: string
+        aiApiBaseUrl:
+          type: string
+        aiModel:
+          type: string
       required:
         - currentTheme
+        - language
         - copyProtectionEnabled
         - githubAutoImportEnabled
         - aiIdeEnabled
@@ -552,6 +587,9 @@ components:
         - aiPaymentsEnabled
         - aiAnalyticsEnabled
         - aiCustomerSupportEnabled
+        - aiChatEnabled
+        - aiProviderType
+        - aiModel
 
     UpdateSettingsBody:
       type: object
@@ -561,6 +599,9 @@ components:
         currentTheme:
           type: string
           enum: [default, steampunk, cyberneon, void, sakura]
+        language:
+          type: string
+          enum: [ru, en]
         copyProtectionEnabled:
           type: boolean
         githubAutoImportEnabled:
@@ -587,6 +628,16 @@ components:
           type: boolean
         aiCustomerSupportEnabled:
           type: boolean
+        aiChatEnabled:
+          type: boolean
+        aiProviderType:
+          type: string
+        aiApiKey:
+          type: string
+        aiApiBaseUrl:
+          type: string
+        aiModel:
+          type: string
 
     GithubConfig:
       type: object
@@ -677,3 +728,42 @@ components:
         totalComments:
           type: integer
       required: [totalKeys, totalVipCodes, activeVipCodes, keysByProtocol, keysByDay, recentKeys, totalComments]
+
+    AiChatMessage:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, assistant, system]
+        content:
+          type: string
+      required: [role, content]
+
+    AiChatRequest:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiChatMessage"
+      required: [messages]
+
+    AiChatAction:
+      type: object
+      properties:
+        tool:
+          type: string
+        result:
+          type: string
+      required: [tool, result]
+
+    AiChatResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiChatAction"
+      required: [message, actions]

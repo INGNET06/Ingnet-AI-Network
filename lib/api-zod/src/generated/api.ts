@@ -296,6 +296,7 @@ export const GetSettingsResponse = zod.object({
     "void",
     "sakura",
   ]),
+  language: zod.enum(["ru", "en"]),
   copyProtectionEnabled: zod.boolean(),
   githubAutoImportEnabled: zod.boolean(),
   aiIdeEnabled: zod.boolean(),
@@ -309,6 +310,11 @@ export const GetSettingsResponse = zod.object({
   aiPaymentsEnabled: zod.boolean(),
   aiAnalyticsEnabled: zod.boolean(),
   aiCustomerSupportEnabled: zod.boolean(),
+  aiChatEnabled: zod.boolean(),
+  aiProviderType: zod.string(),
+  aiApiKey: zod.string().optional(),
+  aiApiBaseUrl: zod.string().optional(),
+  aiModel: zod.string(),
 });
 
 /**
@@ -319,6 +325,7 @@ export const UpdateSettingsBody = zod.object({
   currentTheme: zod
     .enum(["default", "steampunk", "cyberneon", "void", "sakura"])
     .optional(),
+  language: zod.enum(["ru", "en"]).optional(),
   copyProtectionEnabled: zod.boolean().optional(),
   githubAutoImportEnabled: zod.boolean().optional(),
   aiIdeEnabled: zod.boolean().optional(),
@@ -332,6 +339,11 @@ export const UpdateSettingsBody = zod.object({
   aiPaymentsEnabled: zod.boolean().optional(),
   aiAnalyticsEnabled: zod.boolean().optional(),
   aiCustomerSupportEnabled: zod.boolean().optional(),
+  aiChatEnabled: zod.boolean().optional(),
+  aiProviderType: zod.string().optional(),
+  aiApiKey: zod.string().optional(),
+  aiApiBaseUrl: zod.string().optional(),
+  aiModel: zod.string().optional(),
 });
 
 export const UpdateSettingsResponse = zod.object({
@@ -343,6 +355,7 @@ export const UpdateSettingsResponse = zod.object({
     "void",
     "sakura",
   ]),
+  language: zod.enum(["ru", "en"]),
   copyProtectionEnabled: zod.boolean(),
   githubAutoImportEnabled: zod.boolean(),
   aiIdeEnabled: zod.boolean(),
@@ -356,6 +369,11 @@ export const UpdateSettingsResponse = zod.object({
   aiPaymentsEnabled: zod.boolean(),
   aiAnalyticsEnabled: zod.boolean(),
   aiCustomerSupportEnabled: zod.boolean(),
+  aiChatEnabled: zod.boolean(),
+  aiProviderType: zod.string(),
+  aiApiKey: zod.string().optional(),
+  aiApiBaseUrl: zod.string().optional(),
+  aiModel: zod.string(),
 });
 
 /**
@@ -506,4 +524,26 @@ export const GetAnalyticsOverviewResponse = zod.object({
     }),
   ),
   totalComments: zod.number(),
+});
+
+/**
+ * @summary Send message to AI assistant with full platform control
+ */
+export const AiChatBody = zod.object({
+  messages: zod.array(
+    zod.object({
+      role: zod.enum(["user", "assistant", "system"]),
+      content: zod.string(),
+    }),
+  ),
+});
+
+export const AiChatResponse = zod.object({
+  message: zod.string(),
+  actions: zod.array(
+    zod.object({
+      tool: zod.string(),
+      result: zod.string(),
+    }),
+  ),
 });

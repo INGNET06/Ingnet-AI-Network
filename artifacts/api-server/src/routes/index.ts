@@ -6,6 +6,7 @@ import settingsRouter from "./settings";
 import githubRouter from "./github";
 import commentsRouter from "./comments";
 import analyticsRouter from "./analytics";
+import aiRouter from "./ai";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(settingsRouter);
 router.use(githubRouter);
 router.use(commentsRouter);
 router.use(analyticsRouter);
+router.use(aiRouter);
 
 export default router;

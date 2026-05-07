@@ -132,9 +132,18 @@ export const AdminSettingsCurrentTheme = {
   sakura: "sakura",
 } as const;
 
+export type AdminSettingsLanguage =
+  (typeof AdminSettingsLanguage)[keyof typeof AdminSettingsLanguage];
+
+export const AdminSettingsLanguage = {
+  ru: "ru",
+  en: "en",
+} as const;
+
 export interface AdminSettings {
   adminPassword?: string;
   currentTheme: AdminSettingsCurrentTheme;
+  language: AdminSettingsLanguage;
   copyProtectionEnabled: boolean;
   githubAutoImportEnabled: boolean;
   aiIdeEnabled: boolean;
@@ -148,6 +157,11 @@ export interface AdminSettings {
   aiPaymentsEnabled: boolean;
   aiAnalyticsEnabled: boolean;
   aiCustomerSupportEnabled: boolean;
+  aiChatEnabled: boolean;
+  aiProviderType: string;
+  aiApiKey?: string;
+  aiApiBaseUrl?: string;
+  aiModel: string;
 }
 
 export type UpdateSettingsBodyCurrentTheme =
@@ -161,9 +175,18 @@ export const UpdateSettingsBodyCurrentTheme = {
   sakura: "sakura",
 } as const;
 
+export type UpdateSettingsBodyLanguage =
+  (typeof UpdateSettingsBodyLanguage)[keyof typeof UpdateSettingsBodyLanguage];
+
+export const UpdateSettingsBodyLanguage = {
+  ru: "ru",
+  en: "en",
+} as const;
+
 export interface UpdateSettingsBody {
   adminPassword?: string;
   currentTheme?: UpdateSettingsBodyCurrentTheme;
+  language?: UpdateSettingsBodyLanguage;
   copyProtectionEnabled?: boolean;
   githubAutoImportEnabled?: boolean;
   aiIdeEnabled?: boolean;
@@ -177,6 +200,11 @@ export interface UpdateSettingsBody {
   aiPaymentsEnabled?: boolean;
   aiAnalyticsEnabled?: boolean;
   aiCustomerSupportEnabled?: boolean;
+  aiChatEnabled?: boolean;
+  aiProviderType?: string;
+  aiApiKey?: string;
+  aiApiBaseUrl?: string;
+  aiModel?: string;
 }
 
 export type GithubConfigDayOfWeek =
@@ -264,6 +292,34 @@ export interface AnalyticsOverview {
   keysByDay: AnalyticsOverviewKeysByDay;
   recentKeys: VpnKey[];
   totalComments: number;
+}
+
+export type AiChatMessageRole =
+  (typeof AiChatMessageRole)[keyof typeof AiChatMessageRole];
+
+export const AiChatMessageRole = {
+  user: "user",
+  assistant: "assistant",
+  system: "system",
+} as const;
+
+export interface AiChatMessage {
+  role: AiChatMessageRole;
+  content: string;
+}
+
+export interface AiChatRequest {
+  messages: AiChatMessage[];
+}
+
+export interface AiChatAction {
+  tool: string;
+  result: string;
+}
+
+export interface AiChatResponse {
+  message: string;
+  actions: AiChatAction[];
 }
 
 export type ListKeysParams = {

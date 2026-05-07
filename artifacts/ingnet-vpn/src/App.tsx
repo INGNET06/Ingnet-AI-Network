@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/theme-context";
 import { VipProvider } from "@/lib/vip-context";
+import { LangProvider } from "@/lib/lang-context";
 import { Layout } from "@/components/layout";
 
 import Home from "@/pages/home";
@@ -39,16 +40,18 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <VipProvider>
-          <TooltipProvider>
-            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-              <Router />
-            </WouterRouter>
-            <Toaster />
-          </TooltipProvider>
-        </VipProvider>
-      </ThemeProvider>
+      <LangProvider>
+        <ThemeProvider>
+          <VipProvider>
+            <TooltipProvider>
+              <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+                <Router />
+              </WouterRouter>
+              <Toaster />
+            </TooltipProvider>
+          </VipProvider>
+        </ThemeProvider>
+      </LangProvider>
     </QueryClientProvider>
   );
 }

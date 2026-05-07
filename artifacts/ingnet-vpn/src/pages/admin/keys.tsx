@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
+import { useLang } from "@/lib/lang-context";
 
 export default function AdminKeys() {
   const { data: keys, isLoading } = useListKeys();
@@ -18,10 +19,11 @@ export default function AdminKeys() {
   const updateKey = useUpdateKey();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { t } = useLang();
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-  
+
   const [formData, setFormData] = useState({
     name: "",
     protocol: "VLESS",
@@ -29,13 +31,18 @@ export default function AdminKeys() {
     label: "",
     dayOfWeek: "monday",
     isActive: true,
-    copyProtected: true
+    copyProtected: true,
   });
 
   const protocols = ["VLESS", "VMESS", "TROJAN", "SS", "WireGuard", "Amnezia", "OVPN"];
   const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "all"];
 
-  const handleEdit = (key: any) => {
+  const dayLabels: Record<string, string> = {
+    monday: "Пн", tuesday: "Вт", wednesday: "Ср", thursday: "Чт",
+    friday: "Пт", saturday: "Сб", sunday: "Вс", all: "Все",
+  };
+
+  const handleEdit = (key: { id: number; name: string; protocol: string; configUrl: string; label?: string | null; dayOfWeek: string; isActive: boolean; copyProtected: boolean }) => {
     setEditingId(key.id);
     setFormData({
       name: key.name,
@@ -44,37 +51,37 @@ export default function AdminKeys() {
       label: key.label || "",
       dayOfWeek: key.dayOfWeek,
       isActive: key.isActive,
-      copyProtected: key.copyProtected
+      copyProtected: key.copyProtected,
     });
     setIsDialogOpen(true);
   };
 
   const handleDelete = (id: number) => {
-    if (!confirm("Delete this node?")) return;
+    if (!confirm(t("keys_delete_confirm"))) return;
     deleteKey.mutate({ id }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: ["/api/keys"] });
-        toast({ title: "Node terminated" });
-      }
+        toast({ title: t("keys_terminated") });
+      },
     });
   };
 
   const handleSubmit = () => {
     if (editingId) {
-      updateKey.mutate({ id: editingId, data: formData as any }, {
+      updateKey.mutate({ id: editingId, data: formData as never }, {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: ["/api/keys"] });
           setIsDialogOpen(false);
-          toast({ title: "Node reconfigured" });
-        }
+          toast({ title: t("keys_reconfigured") });
+        },
       });
     } else {
-      createKey.mutate({ data: formData as any }, {
+      createKey.mutate({ data: formData as never }, {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: ["/api/keys"] });
           setIsDialogOpen(false);
-          toast({ title: "Node deployed" });
-        }
+          toast({ title: t("keys_deployed") });
+        },
       });
     }
   };
@@ -87,59 +94,61 @@ export default function AdminKeys() {
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
-        <h2 className="text-xl font-bold uppercase font-mono">Node Deployment</h2>
-        <Dialog open={isDialogOpen} onOpenChange={(o) => { setIsDialogOpen(o); if(!o) resetForm(); }}>
+        <h2 className="text-xl font-bold uppercase font-mono">{t("keys_admin_title")}</h2>
+        <Dialog open={isDialogOpen} onOpenChange={(o) => { setIsDialogOpen(o); if (!o) resetForm(); }}>
           <DialogTrigger asChild>
             <Button size="sm" className="uppercase font-mono text-xs">
-              <Plus className="h-4 w-4 mr-2" /> New Node
+              <Plus className="h-4 w-4 mr-2" /> {t("keys_new")}
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[425px] border-primary/20 bg-background/95 backdrop-blur">
             <DialogHeader>
-              <DialogTitle className="uppercase tracking-widest text-primary">{editingId ? "Reconfigure Node" : "Deploy Node"}</DialogTitle>
+              <DialogTitle className="uppercase tracking-widest text-primary">
+                {editingId ? t("keys_edit_title") : t("keys_create_title")}
+              </DialogTitle>
             </DialogHeader>
             <div className="grid gap-4 py-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <label className="text-xs uppercase font-mono text-muted-foreground">Identifier</label>
-                  <Input value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} className="font-mono text-xs" />
+                  <label className="text-xs uppercase font-mono text-muted-foreground">{t("keys_field_id")}</label>
+                  <Input value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="font-mono text-xs" />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs uppercase font-mono text-muted-foreground">Label (Opt)</label>
-                  <Input value={formData.label} onChange={e => setFormData({...formData, label: e.target.value})} className="font-mono text-xs" />
+                  <label className="text-xs uppercase font-mono text-muted-foreground">{t("keys_field_label")}</label>
+                  <Input value={formData.label} onChange={e => setFormData({ ...formData, label: e.target.value })} className="font-mono text-xs" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <label className="text-xs uppercase font-mono text-muted-foreground">Protocol</label>
-                  <Select value={formData.protocol} onValueChange={v => setFormData({...formData, protocol: v})}>
+                  <label className="text-xs uppercase font-mono text-muted-foreground">{t("keys_field_protocol")}</label>
+                  <Select value={formData.protocol} onValueChange={v => setFormData({ ...formData, protocol: v })}>
                     <SelectTrigger className="font-mono text-xs"><SelectValue /></SelectTrigger>
                     <SelectContent>{protocols.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs uppercase font-mono text-muted-foreground">Schedule</label>
-                  <Select value={formData.dayOfWeek} onValueChange={v => setFormData({...formData, dayOfWeek: v})}>
+                  <label className="text-xs uppercase font-mono text-muted-foreground">{t("keys_field_schedule")}</label>
+                  <Select value={formData.dayOfWeek} onValueChange={v => setFormData({ ...formData, dayOfWeek: v })}>
                     <SelectTrigger className="font-mono text-xs"><SelectValue /></SelectTrigger>
                     <SelectContent>{days.map(d => <SelectItem key={d} value={d} className="uppercase">{d}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
               </div>
               <div className="space-y-2">
-                <label className="text-xs uppercase font-mono text-muted-foreground">Config Payload</label>
-                <Input value={formData.configUrl} onChange={e => setFormData({...formData, configUrl: e.target.value})} className="font-mono text-xs" placeholder="vless://..." />
+                <label className="text-xs uppercase font-mono text-muted-foreground">{t("keys_field_payload")}</label>
+                <Input value={formData.configUrl} onChange={e => setFormData({ ...formData, configUrl: e.target.value })} className="font-mono text-xs" placeholder="vless://..." />
               </div>
               <div className="flex gap-6 mt-2">
                 <label className="flex items-center gap-2 text-xs font-mono uppercase cursor-pointer">
-                  <Checkbox checked={formData.isActive} onCheckedChange={(c) => setFormData({...formData, isActive: !!c})} /> Active
+                  <Checkbox checked={formData.isActive} onCheckedChange={(c) => setFormData({ ...formData, isActive: !!c })} /> {t("keys_field_active")}
                 </label>
                 <label className="flex items-center gap-2 text-xs font-mono uppercase cursor-pointer text-primary">
-                  <Checkbox checked={formData.copyProtected} onCheckedChange={(c) => setFormData({...formData, copyProtected: !!c})} /> VIP Protected
+                  <Checkbox checked={formData.copyProtected} onCheckedChange={(c) => setFormData({ ...formData, copyProtected: !!c })} /> {t("keys_field_vip")}
                 </label>
               </div>
             </div>
             <Button onClick={handleSubmit} disabled={createKey.isPending || updateKey.isPending} className="w-full uppercase font-bold">
-              {createKey.isPending || updateKey.isPending ? <Loader2 className="animate-spin h-4 w-4" /> : "Execute"}
+              {createKey.isPending || updateKey.isPending ? <Loader2 className="animate-spin h-4 w-4" /> : t("keys_execute")}
             </Button>
           </DialogContent>
         </Dialog>
@@ -149,18 +158,18 @@ export default function AdminKeys() {
         <Table>
           <TableHeader className="bg-muted/50">
             <TableRow>
-              <TableHead className="font-mono text-xs uppercase">Node</TableHead>
-              <TableHead className="font-mono text-xs uppercase">Protocol</TableHead>
-              <TableHead className="font-mono text-xs uppercase">Schedule</TableHead>
-              <TableHead className="font-mono text-xs uppercase">Status</TableHead>
-              <TableHead className="font-mono text-xs uppercase text-right">Actions</TableHead>
+              <TableHead className="font-mono text-xs uppercase">{t("keys_col_node")}</TableHead>
+              <TableHead className="font-mono text-xs uppercase">{t("keys_col_protocol")}</TableHead>
+              <TableHead className="font-mono text-xs uppercase">{t("keys_col_schedule")}</TableHead>
+              <TableHead className="font-mono text-xs uppercase">{t("keys_col_status")}</TableHead>
+              <TableHead className="font-mono text-xs uppercase text-right">{t("keys_col_actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
               <TableRow><TableCell colSpan={5} className="text-center py-8"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></TableCell></TableRow>
             ) : keys?.length === 0 ? (
-              <TableRow><TableCell colSpan={5} className="text-center py-8 font-mono text-muted-foreground">NO NODES DEPLOYED</TableCell></TableRow>
+              <TableRow><TableCell colSpan={5} className="text-center py-8 font-mono text-muted-foreground">{t("keys_empty_admin")}</TableCell></TableRow>
             ) : keys?.map(key => (
               <TableRow key={key.id}>
                 <TableCell className="font-medium">
@@ -168,9 +177,11 @@ export default function AdminKeys() {
                   {key.copyProtected && <Badge variant="outline" className="ml-2 text-[8px] text-primary border-primary">VIP</Badge>}
                 </TableCell>
                 <TableCell className="font-mono text-xs">{key.protocol}</TableCell>
-                <TableCell className="font-mono text-xs uppercase">{key.dayOfWeek}</TableCell>
+                <TableCell className="font-mono text-xs uppercase">{dayLabels[key.dayOfWeek] || key.dayOfWeek}</TableCell>
                 <TableCell>
-                  {key.isActive ? <Badge variant="default" className="bg-green-500/20 text-green-500 border-none">ONLINE</Badge> : <Badge variant="destructive">OFFLINE</Badge>}
+                  {key.isActive
+                    ? <Badge variant="default" className="bg-green-500/20 text-green-500 border-none text-[10px]">{t("keys_status_active")}</Badge>
+                    : <Badge variant="destructive" className="text-[10px]">{t("keys_status_inactive")}</Badge>}
                 </TableCell>
                 <TableCell className="text-right">
                   <Button variant="ghost" size="icon" onClick={() => handleEdit(key)}><Edit className="h-4 w-4" /></Button>

@@ -24,22 +24,23 @@ router.put("/settings", async (req, res): Promise<void> => {
     return;
   }
   const existing = await getOrCreateSettings();
+  const d = parsed.data;
   const updateData: Partial<typeof adminSettingsTable.$inferInsert> = {};
-  if (parsed.data.adminPassword !== undefined) updateData.adminPassword = parsed.data.adminPassword;
-  if (parsed.data.currentTheme !== undefined) updateData.currentTheme = parsed.data.currentTheme;
-  if (parsed.data.copyProtectionEnabled !== undefined) updateData.copyProtectionEnabled = parsed.data.copyProtectionEnabled;
-  if (parsed.data.githubAutoImportEnabled !== undefined) updateData.githubAutoImportEnabled = parsed.data.githubAutoImportEnabled;
-  if (parsed.data.aiIdeEnabled !== undefined) updateData.aiIdeEnabled = parsed.data.aiIdeEnabled;
-  if (parsed.data.aiModeratorEnabled !== undefined) updateData.aiModeratorEnabled = parsed.data.aiModeratorEnabled;
-  if (parsed.data.aiInstructionsEnabled !== undefined) updateData.aiInstructionsEnabled = parsed.data.aiInstructionsEnabled;
-  if (parsed.data.aiCommsEnabled !== undefined) updateData.aiCommsEnabled = parsed.data.aiCommsEnabled;
-  if (parsed.data.aiAnimationsEnabled !== undefined) updateData.aiAnimationsEnabled = parsed.data.aiAnimationsEnabled;
-  if (parsed.data.aiFailSafeEnabled !== undefined) updateData.aiFailSafeEnabled = parsed.data.aiFailSafeEnabled;
-  if (parsed.data.aiSpeedTestEnabled !== undefined) updateData.aiSpeedTestEnabled = parsed.data.aiSpeedTestEnabled;
-  if (parsed.data.aiThemeEnabled !== undefined) updateData.aiThemeEnabled = parsed.data.aiThemeEnabled;
-  if (parsed.data.aiPaymentsEnabled !== undefined) updateData.aiPaymentsEnabled = parsed.data.aiPaymentsEnabled;
-  if (parsed.data.aiAnalyticsEnabled !== undefined) updateData.aiAnalyticsEnabled = parsed.data.aiAnalyticsEnabled;
-  if (parsed.data.aiCustomerSupportEnabled !== undefined) updateData.aiCustomerSupportEnabled = parsed.data.aiCustomerSupportEnabled;
+
+  const boolFields = [
+    "copyProtectionEnabled", "githubAutoImportEnabled",
+    "aiIdeEnabled", "aiModeratorEnabled", "aiInstructionsEnabled", "aiCommsEnabled",
+    "aiAnimationsEnabled", "aiFailSafeEnabled", "aiSpeedTestEnabled", "aiThemeEnabled",
+    "aiPaymentsEnabled", "aiAnalyticsEnabled", "aiCustomerSupportEnabled", "aiChatEnabled",
+  ] as const;
+
+  const strFields = [
+    "adminPassword", "currentTheme", "language",
+    "aiProviderType", "aiApiKey", "aiApiBaseUrl", "aiModel",
+  ] as const;
+
+  boolFields.forEach((f) => { if (d[f] !== undefined) (updateData as Record<string, unknown>)[f] = d[f]; });
+  strFields.forEach((f) => { if (d[f] !== undefined) (updateData as Record<string, unknown>)[f] = d[f]; });
 
   const [updated] = await db
     .update(adminSettingsTable)
@@ -53,6 +54,7 @@ function formatSettings(s: typeof adminSettingsTable.$inferSelect) {
   return {
     adminPassword: s.adminPassword,
     currentTheme: s.currentTheme,
+    language: s.language,
     copyProtectionEnabled: s.copyProtectionEnabled,
     githubAutoImportEnabled: s.githubAutoImportEnabled,
     aiIdeEnabled: s.aiIdeEnabled,
@@ -66,6 +68,11 @@ function formatSettings(s: typeof adminSettingsTable.$inferSelect) {
     aiPaymentsEnabled: s.aiPaymentsEnabled,
     aiAnalyticsEnabled: s.aiAnalyticsEnabled,
     aiCustomerSupportEnabled: s.aiCustomerSupportEnabled,
+    aiChatEnabled: s.aiChatEnabled,
+    aiProviderType: s.aiProviderType,
+    aiApiKey: s.aiApiKey,
+    aiApiBaseUrl: s.aiApiBaseUrl,
+    aiModel: s.aiModel,
   };
 }
 

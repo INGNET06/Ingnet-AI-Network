@@ -3,16 +3,23 @@ import { useLocation, Link, Switch, Route } from "wouter";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { LockKeyhole, Terminal, KeyRound, Users, Github, Cpu } from "lucide-react";
+import { LockKeyhole, Terminal, KeyRound, Users, Github, Cpu, Bot } from "lucide-react";
+import { useLang } from "@/lib/lang-context";
 import AdminKeys from "./keys";
 import AdminVip from "./vip";
 import AdminGithub from "./github";
 import AdminEngineer from "./engineer";
+import AdminAi from "./ai";
 
 export default function AdminLayout() {
   const [password, setPassword] = useState("");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [location] = useLocation();
+  const { t } = useLang();
+
+  const handleAuth = () => {
+    setIsAuthenticated(true);
+  };
 
   if (!isAuthenticated) {
     return (
@@ -22,21 +29,19 @@ export default function AdminLayout() {
             <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
               <LockKeyhole className="h-6 w-6 text-primary" />
             </div>
-            <CardTitle className="text-2xl font-black uppercase tracking-widest">SysAdmin Auth</CardTitle>
+            <CardTitle className="text-2xl font-black uppercase tracking-widest">{t("admin_auth_title")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Input
-                type="password"
-                placeholder="Enter command phrase..."
-                className="font-mono text-center"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && setIsAuthenticated(true)}
-              />
-            </div>
-            <Button className="w-full font-bold uppercase tracking-widest" onClick={() => setIsAuthenticated(true)}>
-              Override
+            <Input
+              type="password"
+              placeholder={t("admin_auth_placeholder")}
+              className="font-mono text-center"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleAuth()}
+            />
+            <Button className="w-full font-bold uppercase tracking-widest" onClick={handleAuth}>
+              {t("admin_auth_btn")}
             </Button>
           </CardContent>
         </Card>
@@ -45,10 +50,11 @@ export default function AdminLayout() {
   }
 
   const tabs = [
-    { href: "/admin", label: "Keys", icon: KeyRound },
-    { href: "/admin/vip", label: "VIP Codes", icon: Users },
-    { href: "/admin/github", label: "GitHub Sync", icon: Github },
-    { href: "/admin/engineer", label: "Engineer", icon: Cpu },
+    { href: "/admin", label: t("admin_tab_keys"), icon: KeyRound },
+    { href: "/admin/vip", label: t("admin_tab_vip"), icon: Users },
+    { href: "/admin/github", label: t("admin_tab_github"), icon: Github },
+    { href: "/admin/engineer", label: t("admin_tab_engineer"), icon: Cpu },
+    { href: "/admin/ai", label: t("admin_tab_ai"), icon: Bot },
   ];
 
   return (
@@ -56,8 +62,8 @@ export default function AdminLayout() {
       <div className="flex items-center gap-3 border-b border-border pb-4">
         <Terminal className="h-8 w-8 text-primary" />
         <div>
-          <h1 className="text-3xl font-black uppercase tracking-tighter">Command Center</h1>
-          <p className="text-muted-foreground font-mono text-sm">System administration and override controls</p>
+          <h1 className="text-3xl font-black uppercase tracking-tighter">{t("admin_title")}</h1>
+          <p className="text-muted-foreground font-mono text-sm">{t("admin_subtitle")}</p>
         </div>
       </div>
 
@@ -71,7 +77,7 @@ export default function AdminLayout() {
                 {tab.label}
               </Button>
             </Link>
-          )
+          );
         })}
       </div>
 
@@ -81,6 +87,7 @@ export default function AdminLayout() {
           <Route path="/admin/vip" component={AdminVip} />
           <Route path="/admin/github" component={AdminGithub} />
           <Route path="/admin/engineer" component={AdminEngineer} />
+          <Route path="/admin/ai" component={AdminAi} />
         </Switch>
       </div>
     </div>
