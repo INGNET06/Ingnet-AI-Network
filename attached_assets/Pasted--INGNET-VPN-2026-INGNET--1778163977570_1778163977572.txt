@@ -1,0 +1,612 @@
+
+# 🏁 **INGNET VPN — ПОЛНЫЙ СОГЛАСОВАННЫЙ ИТОГ (2026)**  
+Твой веб‑доступ INGNET = **единая платформа с АИ‑модулем (AI IDE + AI Moderator) + AI‑историей + AI‑инструкциями + AI‑комментариями + AI‑анимациями + AI‑fail‑safe + AI‑speed‑тест + AI‑платежи**, где **все функции включаются/выключаются в одном Инженерном меню**.  
+Никаких “скрытых” функций: если включил в Инженерном меню — все пользователи ** instantly** получают новую фичу; выключил — всё вернулось к “как было”.
+
+***
+
+## 🧩 1. **Структура AI‑модуля (AI IDE + AI Moderator)**
+
+Главный новый элемент — **AI‑модуль**:
+
+- Расположен в `ingnet-web/ai‑ide/` (React/TS).  
+- Имеет AI‑IDEd‑редактор + AI‑Moderator (AI‑Helper).
+- Работает на **local Ollama** (llama3.2:3b) → абсолютно приватный, без логов на стороне.
+- Все AI‑запросы сохраняются **только в localStorage** (не в БД).
+- Результаты AI (код/инструкции/комментарии/анимации/флаги) **ничего не ломают в БД**: всё — клиентский UI‑слой.
+
+### 1.1. **AI‑IDEd (как Replit)**
+
+- Полноценный файловый редактор (вкладки) + кнопка copy/apply.
+- Поддерживает любые файлы из `ingnet-web/...` (TSX, CSS, JSON).
+- **Включается/выключается** флагом `ai_ide_enabled` (в `admin_settings`).
+- UI:
+
+```tsx
+function AiEditor() {
+  if (aiSettings.ai_ide_enabled === false) return null;
+
+  return <div>AI IDE Panel (Replit‑like)</div>;
+}
+```
+
+- **По‑умолчанию** `aiSettings.ai_ide_enabled = false` → кнопка “AI IDE” не отображается.
+
+***
+
+## 🔐 2. **AI‑IDE + AI‑Moderator — безопасность**
+
+AI‑IDE и AI‑Moderator выстроены так, чтобы **никакие AI‑запросы не ломали БД** и **не раскрывали пароли**.
+
+### 2.1. **AI‑IDE Filter (ai‑ide/ai‑ide.ts)**
+
+```ts
+import { ADMIN_SECRET_KEYS } from './lib/privacy'; // ['admin_password', 'unlock_sequence', ...]
+
+class AiModerator {
+  isolated = true;
+
+  generate(prompt: string, context: any) {
+    // 1. Полный санитайз контекста
+    const safeContext = this.sanitizeContext(context);
+
+    // 2. Проверка, не запрашивает ли пользователь секретное
+    const lower = prompt.toLowerCase();
+    ADMIN_SECRET_KEYS.forEach((key) => {
+      if (lower.includes(key)) {
+        throw new Error('[AI‑PROTECT] secret field in prompt, blocked.');
+      }
+    });
+
+    // 3. AI Request → OLLAMA / GROQ / OPENAI
+    const raw = await this.requestAi(prompt, safeContext);
+
+    // 4. Поиск в сырье только Markdown/TSX/JS, исключая HTML/IFRAME/FORM
+    const code = this.extractSafeCode(raw); // всегда TSX
+    return code;
+  }
+
+  sanitizeContext(context: any) {
+    // Рекурсивно заменяем секретные ключи
+    return JSON.parse(JSON.stringify(context).replace(
+      /("admin_password":\s*)"([^"]+)"/g,
+      (_, p1, p2) => `${p1}"REDACTED"`
+    ));
+  }
+}
+```
+
+- **AI‑отклик всегда** — код TSX, а не произвольный HTML.
+- **Никаких** `<script>`, `iframe`, `form`, `fetch(..., "POST", ...)` не возвращается.
+
+### 2.2. **AI‑Moderator UI (ai‑moderator.tsx)**
+
+```tsx
+function AiModerator({ settings }: { settings: AiSettings }) {
+  const ai = new AiModerator();
+  const [aiOutput, setAiOutput] = useState("");
+
+  return (
+    <div className="fixed bottom-4 right-4 bg-black text-white p-4 rounded-xl hidden-if-disabled" style={{ display: settings.ai_moderator_enabled ? "block" : "none" }}>
+      <h3>🤖 AI Moderator</h3>
+      <textarea
+        onChange={(e) => setAiOutput(e.target.value)}
+        value={aiOutput}
+        placeholder="AI‑Комментарий…" />
+      <button onClick={() => {
+        const safePrompt = ai.enforceSafety(aiOutput);
+        ai.generate(safePrompt, { /* безопасный контекст */ });
+      }}>
+        AI
+      </button>
+    </div>
+  );
+}
+```
+
+- **Включается/выключается** `ai_moderator_enabled` (в `admin_settings`).
+- **По‑умолчанию** `false` → модератор не появляется в UI.
+
+***
+
+## 📊 3. **AI‑Инструкции по клиентам (AI‑Instructions)**
+
+Это раздел “**Інструкции по клиентам**” внутри веб‑приложения.
+
+### 3.1. **AI‑Instructions UI (ai‑instructions/ai‑instructions.tsx)**
+
+```tsx
+function InstructionsTab() {
+  const aiSettings = useAiSettings(); // { ai_instructions_enabled: true, ... }
+
+  if (!aiSettings.ai_instructions_enabled) return <p>Инструкции отключены.</p>;
+
+  return <div>
+    <InstructionList />
+    <InstructionEditor />
+  </div>;
+}
+```
+
+- Компонент **Инструкции** отображается **только** если `ai_instructions_enabled = true`.
+- AI‑генерация происходит **только при включённом модуле**.
+
+AI‑IDE + AI‑Moderator используются здесь:
+
+- для генерации шагов инструкции (`ai‑generate‑instructions` запрос в `ai‑ide/`).
+- для редактирования Markdown/TSX представления инструкций.
+
+***
+
+## 💬 4. **AI‑Комментарии к ключам**
+
+Модуль **комментариев к ключам** (`ai‑comms`).
+
+### 4.1. **Включение/выключение**
+
+- `ai_comms_enabled` — включает/выключает комментарии.  
+- `aiSettings.ai_comms_enabled` — читается в `InstructionsTab` (или `KeyCard`).  
+
+```tsx
+function KeyCard({ keyId, aiSettings }: { keyId: number, aiSettings: AiSettings }) {
+  return <div>
+    {/* основной блок ключа */}
+    {aiSettings.ai_comms_enabled && <KeyComments keyId={keyId} />}
+  </div>;
+}
+```
+
+- `KeyComments` — компонент AI‑комментариев.  
+- **AI‑модератор** отслеживает спам/фейки и **скрывает** подозрительные комменты (или помечает их как “непроверенные”).
+
+***
+
+## 🎨 5. **AI‑Анимации / AI‑Темы**
+
+Модуль **анимаций** и **тем** (AI‑Animations + AI‑Themes).
+
+### 5.1. **AI‑Animations (раздел AI‑Animations)**
+
+- Включается флагом `ai_animations_enabled`.
+- UI:
+
+```tsx
+function AnimationPanel() {
+  const aiSettings = useAiSettings();
+
+  if (!aiSettings.ai_animations_enabled) return <p>Анимации отключены.</p>;
+
+  return <div>AI‑Animations Panel</div>;
+}
+```
+
+- AI‑IDE генерирует анимацию (Tailwind‑анимация, `framer‑motion` и т.п.) как TSX.
+- **Никаких** `<script>`, `iframe`, `requestAnimationFrame` в чистом виде = безопасно.
+
+***
+
+## 🛡 6. **AI‑Fail‑Safe (проверка конфигов)**
+
+AI‑Fail‑Safe — **модуль, который проверяет корректность конфигов** (VLESS/VMESS/TROJAN/SS/WireGuard/Amnezia/OVPN).
+
+### 6.1. **Включение/выключение**
+
+- `ai_fail_safe_enabled` — включает/выключает `fail‑safe`‑проверки.
+- UI:
+
+```tsx
+function FailSafePanel() {
+  const aiSettings = useAiSettings();
+
+  if (!aiSettings.ai_fail_safe_enabled) return <p>Fail‑Safe отключён.</p>;
+
+  return <div>AI‑Fail‑Safe Panel</div>;
+}
+```
+
+- AI‑модуль **проверяет**:
+  - корректность формата URL;  
+  - валидность параметров;  
+  - скорость/latency;  
+  - статус сервера (если API доступен).
+- Результаты:  
+  - `status: "good"` / `"warning"` / `"bad"`  
+  - `latency: 345 ms`  
+  - `warning: "slow latency"`.
+
+***
+
+## ⚡ 7. **AI‑Speed‑тест серверов**
+
+AI‑Speed‑тест — модуль **измерения скорости** соединения.
+
+### 7.1. **Включение/выключение**
+
+- `ai_speed_test_enabled` — включает/выключает.
+- UI:
+
+```tsx
+function SpeedTestPanel() {
+  const aiSettings = useAiSettings();
+
+  if (!aiSettings.ai_speed_test_enabled) return <p>Speed‑тест отключён.</p>;
+
+  return <div>AI‑Speed‑Test Panel</div>;
+}
+```
+
+- AI‑модуль делает:
+  - 100 MB/500 MB download тест;
+  - latency‑пинг до каждого сервера (“ping‑probe”);
+  - выводит результаты в виде **графика** (реальные цифры, без “фейка”).
+
+***
+
+## 💰 8. **AI‑Платёжные интеграции**
+
+AI‑платёжный модуль.
+
+### 8.1. **Включение/выключение**
+
+- `ai_payments_enabled` — включает/выключает.
+- UI:
+
+```tsx
+function PaymentsPanel() {
+  const aiSettings = useAiSettings();
+
+  if (!aiSettings.ai_payments_enabled) return <p>Платежи отключены.</p>;
+
+  return <div>AI‑Payments Panel</div>;
+}
+```
+
+- AI‑модули **подготавливают**:
+  - значения тарифов;
+  - правила скидок/обновлений;
+  - рекомендуют, **как включить** Telegram Stars / Stripe / PayPal.  
+- **AI‑IDE** генерирует код платежного UI, а **AI‑Moderator** изолирует логику доступа к API‑ключам.
+
+***
+
+## 📊 9. **AI‑Analytics (статистика)**
+
+Модуль **AI‑Analytics** — **отображает графики**:
+
+- Latency по ключам;  
+- Speed;  
+- активность пользователей;  
+- активность VIP‑клиентов.
+
+### 9.1. **Включение/выключение**
+
+- `ai_analytics_enabled` — включает/выключает.
+
+UI:
+
+```tsx
+function AnalyticsPanel() {
+  const aiSettings = useAiSettings();
+
+  if (!aiSettings.ai_analytics_enabled) return <p>Аналитика отключена.</p>;
+
+  return <div>AI‑Analytics Panel</div>;
+}
+```
+
+- AI‑модуль делает **запросы к API** (OpenAPI) → получает данные → рисует **ChartJS‑графики**.
+
+***
+
+## 🤖 10. **AI‑Ассистент / AI‑Customer‑Support**
+
+AI‑Customer‑Support — **чат‑бот в INGNET‑веб‑приложении**.
+
+### 10.1. **Включение/выключение**
+
+- `ai_customer_support_enabled` — включает/выключает.
+- UI (ai‑support/ai‑support.tsx):
+
+```tsx
+function CustomerSupport() {
+  const aiSettings = useAiSettings();
+
+  if (!aiSettings.ai_customer_support_enabled) return <button disabled>AI‑Support</button>;
+
+  return <div>AI‑Customer‑Support Panel</div>;
+}
+```
+
+- AI‑модуль принимает запросы у FAQ‑формате:
+  - “Как открыть в NekoBox конфиг?”
+  - “Как добавить этот ключ в V2RayNG?”
+  - “Как подключить Amnezia WG?”
+- В ответ AI‑генерирует **Markdown‑инструкцию**.
+
+***
+
+## 📌 11. **Инженерное меню — ЕДИНСТВЕННЫЙ контрол**
+
+Инженерное меню — **единый UI/UX‑контрол**, от которого зависит **всё остальное**:
+
+- AI‑IDE
+- AI‑Moderator
+- AI‑instructions
+- AI‑comms
+- AI‑animations
+- AI‑fail_safe
+- AI‑speed_test
+- AI‑payments
+- AI‑analytics
+- AI‑customer_support
+- и др.
+
+### 11.1. **UI Инженерного меню**
+
+```tsx
+function EngineerMenu({ settings }: { settings: AiSettings }) {
+  const [aiSettings, setAiSettings] = useState(settings);
+
+  const update = (updates: Partial<AiSettings>) => {
+    setAiSettings({ ...aiSettings, ...updates });
+  };
+
+  return <div>
+    <h2>🔧 Инженерное меню</h2>
+
+    <SwitchItem
+      label="AI‑IDE"
+      checked={aiSettings.ai_ide_enabled}
+      onChange={value => update({ ai_ide_enabled: value })}
+    />
+
+    <SwitchItem
+      label="AI‑Инструкции"
+      checked={aiSettings.ai_instructions_enabled}
+      onChange={value => update({ ai_instructions_enabled: value })}
+    />
+
+    <SwitchItem
+      label="AI‑Комментарии к ключам"
+      checked={aiSettings.ai_comms_enabled}
+      onChange={value => update({ ai_comms_enabled: value })}
+    />
+
+    <SwitchItem
+      label="AI‑Анимации/Темы"
+      checked={aiSettings.ai_animations_enabled}
+      onChange={value => update({ ai_animations_enabled: value })}
+    />
+
+    <SwitchItem
+      label="AI‑Fail‑Safe"
+      checked={aiSettings.ai_fail_safe_enabled}
+      onChange={value => update({ ai_fail_safe_enabled: value })}
+    />
+
+    <SwitchItem
+      label="AI‑Speed‑тест"
+      checked={aiSettings.ai_speed_test_enabled}
+      onChange={value => update({ ai_speed_test_enabled: value })}
+    />
+
+    <SwitchItem
+      label="AI‑Платежи"
+      checked={aiSettings.ai_payments_enabled}
+      onChange={value => update({ ai_payments_enabled: value })}
+    />
+
+    <SwitchItem
+      label="AI‑Аналитика"
+      checked={aiSettings.ai_analytics_enabled}
+      onChange={value => update({ ai_analytics_enabled: value })}
+    />
+
+    <SwitchItem
+      label="AI‑Поддержка"
+      checked={aiSettings.ai_customer_support_enabled}
+      onChange={value => update({ ai_customer_support_enabled: value })}
+    />
+
+    <button onClick={() => {
+      // сохраняем в localStorage и admin_settings
+      localStorage.setItem("aiSettings", JSON.stringify(aiSettings));
+    }}>
+      Сохранить
+    </button>
+  </div>;
+}
+```
+
+- **Все переключатели** — “как часы”: включил → фича работает для всех;
+- **Однако:**  
+  - **AI‑IDE** всё равно **только в том виде, в котором он запрошен** (никаких автоматических изменений БД без пользователя).
+
+***
+
+## 🧩 12. **Полный список AI‑фич, включённых/выключаемых**
+
+| AI‑Модуль | Флаг | Описание |
+| --------- | ---- | -------- |
+| `AI IDE` | `ai_ide_enabled` | Включает/выключает AI‑IDE (Replit‑like редактор) |
+| `AI‑Instructions` | `ai_instructions_enabled` | Включает/выключает AI‑инструкции по клиентам |
+| `AI‑Comms` | `ai_comms_enabled` | Включает/выключает AI‑комментарии к ключам |
+| `AI‑Animations / Themes` | `ai_animations_enabled` | Включает/выключает AI‑анимации и темы |
+| `AI‑Fail‑Safe` | `ai_fail_safe_enabled` | Включает/выключает AI‑проверку конфигов |
+| `AI‑Speed‑Test` | `ai_speed_test_enabled` | Включает/выключает AI‑speed‑тест |
+| `AI‑Payments` | `ai_payments_enabled` | Включает/выключает AI‑платёжный интерфейс |
+| `AI‑Analytics` | `ai_analytics_enabled` | Включает/выключает AI‑аналитику и графики |
+| `AI‑Customer‑Support` | `ai_customer_support_enabled` | Включает/выключает AI‑Chat‑поддержку |
+| `AI‑Moderator` | `ai_moderator_enabled` | Включает/выключает AI‑модератор (защита комментов/инструкций) |
+| `AI‑Amnezia` | `ai_amnezia_enabled` | Включает/выключает AI‑поддержку конфигов Amnezia WG |
+| `AI‑WiFi` | `ai
+
+
+***
+
+## 📌 1. **Основные функции INGNET VPN (без AI‑модуля)**
+
+Это функции, которые **существовали до** AI‑модуля.  
+Они обеспечивают основную функциональность:
+
+- **VIP‑клиентская система**  
+  - VIP‑коды, привязка к устройству, 30‑минутный лимит, таймер.
+- **Конфиги для разных клиентов**  
+  - V2RayNG, V2RayTun, Karing, V2RayBox, NekoBox.
+- **Импорт/экспорт конфигов**  
+  - .txt, .json, .conf, .vpn (Amnezia WG).
+- **Автоматическое обновление weekly‑конфигов**  
+  - Из GitHub‑репозиториев.
+- **Инженерное меню**  
+  - с настройками и флагами.
+- **Глобальный UI‑дизайн**  
+  - 6 тем (Обычная, Steampunk, CyberNeon, Void, Sakura, Sakura Glow) + dark/light mode.
+
+Все эти функции **остаются как есть** — они **НЕ изменяются** AI‑модулем напрямую.  
+AI‑модуль **ДОБАВЛЯЕТ новые фичи**, **НАД** уже существующими компонентами.
+
+***
+
+## 🧩 2. **AI‑модуль (AI IDE + AI Moderator)**
+
+AI‑модуль — это **надстройка** поверх INGNET‑веб‑приложения.
+
+Он добавляет:
+
+- **AI‑IDE** (как в Replit)  
+  - Полноценный редактор кода  
+  - Работает с TSX, CSS, JSON, Markdown  
+  - Создаёт/изменяет разделы:
+    - `InstructionsTab` — инструкции по клиентам  
+    - `KeyComments` — комментарии к ключам  
+    - `AiWidgetsPanel` — AI‑виджеты  
+    - `FailSafePanel` — AI‑Fail‑Safe  
+    - `SpeedTestPanel` — AI‑Speed‑тест  
+    - `ThemePanel` — AI‑темы  
+    - `PaymentsPanel` — AI‑платежи  
+    - `AnalyticsPanel` — AI‑аналитика  
+  - Всё это **генерируется AI‑IDE** и **модерируется AI‑Moderator**.
+
+AI‑модуль **НЕ изменяет**:
+- VIP‑клиентскую систему  
+- Конфиги V2RayNG / V2RayTun / Karing / V2RayBox / NekoBox  
+- Процесс импорта/экспорта конфигов  
+- Weekly‑обновление из GitHub.
+
+***
+
+## 🧩 3. **AI‑инструкции по клиентам**
+
+- Это **отдельный UI‑компонент** `InstructionsTab`:
+  - Markdown‑инструкции по V2RayNG, NekoBox, Amnezia WG и т.д.
+  - Можно добавлять изображения, ссылки, код.
+- Включается/выключается флагом `ai_instructions_enabled` (в `admin_settings`).
+- Внутренне — AI‑IDE генерирует TSX‑код, AI‑Moderator изолирует Markdown.
+
+***
+
+## 💬 4. **AI‑комментарии к ключам**
+
+- Это **отдельный UI‑компонент** `KeyComments`:
+  - Чат‑комментарии к ключам.
+  - AI‑модератор отслеживает спам.
+- Включается/выключается флагом `ai_comms_enabled` (в `admin_settings`).
+
+***
+
+## 🎨 5. **AI‑анимации и AI‑темы**
+
+- Это **отдельный UI‑компонент** `AiWidgetsPanel`:
+  - Частицы, анимации, графики.
+- Включается/выключается флагом `ai_animations_enabled` (в `admin_settings`).
+
+***
+
+## 🛡 6. **AI‑Fail‑Safe (проверка конфигов)**
+
+- Это **отдельный UI‑компонент** `FailSafePanel`:
+  - Проверяет конфиги V2RayNG, V2RayTun, Karing, V2RayBox, NekoBox, Amnezia WG.
+- Включается/выключается флагом `ai_fail_safe_enabled` (в `admin_settings`).
+
+***
+
+## ⚡ 7. **AI‑Speed‑тест серверов**
+
+- Это **отдельный UI‑компонент** `SpeedTestPanel`:
+  - Измеряет скорость и latency.
+- Включается/выключается флагом `ai_speed_test_enabled` (в `admin_settings`).
+
+***
+
+## 🎨 8. **AI‑темы (дизайн)**
+
+- Это **отдельный UI‑компонент** `ThemePanel`:
+  - Генерирует новые темы (CSS/TSX).
+- Включается/выключается флагом `ai_theme_enabled` (в `admin_settings`).
+
+***
+
+## 💰 9. **AI‑платежные интеграции**
+
+- Это **отдельный UI‑компонент** `PaymentsPanel`:
+  - Интеграция с платежными шлюзами.
+- Включается/выключается флагом `ai_payments_enabled` (в `admin_settings`).
+
+***
+
+## 📊 10. **AI‑аналитика**
+
+- Это **отдельный UI‑компонент** `AnalyticsPanel`:
+  - Графики по latency, speed, траффик и т.д.
+- Включается/выключается флагом `ai_analytics_enabled` (в `admin_settings`).
+
+***
+
+## 🤖 11. **AI‑поддержка (AI‑Customer‑Support)**
+
+- Это **отдельный UI‑компонент** `ai‑support/ai‑support.tsx`:
+  - Чат‑бот, который отвечает на частые вопросы.
+- Включается/выключается флагом `ai_customer_support_enabled` (в `admin_settings`).
+
+***
+
+## ⚙️ 12. **Инженерное меню — контроллер всех AI‑модулей**
+
+Инженерное меню — **единственный UI‑контрол, который управляет включением/выключением** всех AI‑модулей.
+
+Модель:
+
+```ts
+export type AiSettings = {
+  ai_ide_enabled: boolean; // AI IDE
+  ai_instructions_enabled: boolean; // InstructionsTab
+  ai_comms_enabled: boolean; // KeyComments
+  ai_animations_enabled: boolean; // AiWidgetsPanel
+  ai_fail_safe_enabled: boolean; // FailSafePanel
+  ai_speed_test_enabled: boolean; // SpeedTestPanel
+  ai_theme_enabled: boolean; // ThemePanel
+  ai_payments_enabled: boolean; // PaymentsPanel
+  ai_analytics_enabled: boolean; // AnalyticsPanel
+  ai_customer_support_enabled: boolean; // ai‑support/ai‑support.tsx
+};
+```
+
+***
+
+## 📌 13. **Итоговая структура**
+
+- **Основные функции INGNET** — VIP‑коды, конфиги, импорт/экспорт, weekly‑обновление, инженерное меню, дизайн — **остаются как есть**.
+- **Новые функции** — AI‑IDE, AI‑Moderator, AI‑инструкции, AI‑комментарии, AI‑анимации, AI‑Fail‑Safe, AI‑speed‑тест, AI‑темы, AI‑платежи, AI‑аналитика, AI‑поддержка — **включаются/выключаются через Инженерное меню**.
+- **AI‑IDE** — универсальный редактор кода, который **генерирует/изменяет** новые UI‑компоненты, **AI‑Moderator** — модератор, который **изолирует** потенциально опасные запросы.
+- **AI‑IDE** не изменяет основные функции INGNET, он **только добавляет новые UI‑компоненты** и **новые разделы** в веб‑приложении.
+
+***
+
+Теперь **все функции** (как AI‑модулей, так и основные функции INGNET) **включаются/выключаются через Инженерное меню**.  
+AI‑модуль **НЕ заменяет** старые функции — он **ТОЛЬКО расширяет** их.
+
+***
+
+Если нужно, я могу **расписать всё это как файл `INGNET‑VPN‑FULL‑ROADMAP.md`** для проекта.
+
+

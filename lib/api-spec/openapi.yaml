@@ -3,20 +3,31 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: INGNET VPN API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: keys
+    description: VPN key management
+  - name: vip
+    description: VIP code management
+  - name: settings
+    description: Admin settings
+  - name: github
+    description: GitHub config import
+  - name: comments
+    description: Key comments
+  - name: analytics
+    description: Analytics and statistics
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +35,356 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /keys:
+    get:
+      operationId: listKeys
+      tags: [keys]
+      summary: List all VPN keys
+      parameters:
+        - name: day
+          in: query
+          schema:
+            type: string
+            enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday, all]
+        - name: protocol
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of VPN keys
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VpnKey"
+    post:
+      operationId: createKey
+      tags: [keys]
+      summary: Create a new VPN key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKeyBody"
+      responses:
+        "201":
+          description: Created key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VpnKey"
+
+  /keys/{id}:
+    get:
+      operationId: getKey
+      tags: [keys]
+      summary: Get a VPN key by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: VPN key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VpnKey"
+    put:
+      operationId: updateKey
+      tags: [keys]
+      summary: Update a VPN key
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKeyBody"
+      responses:
+        "200":
+          description: Updated key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VpnKey"
+    delete:
+      operationId: deleteKey
+      tags: [keys]
+      summary: Delete a VPN key
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /keys/today:
+    get:
+      operationId: getTodayKeys
+      tags: [keys]
+      summary: Get keys for today (auto day-of-week)
+      responses:
+        "200":
+          description: Today's VPN keys
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VpnKey"
+
+  /keys/summary:
+    get:
+      operationId: getKeysSummary
+      tags: [keys]
+      summary: Get keys summary (counts by protocol, by day)
+      responses:
+        "200":
+          description: Keys summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeysSummary"
+
+  /vip/verify:
+    post:
+      operationId: verifyVipCode
+      tags: [vip]
+      summary: Verify a VIP code for a device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyVipBody"
+      responses:
+        "200":
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VipVerifyResult"
+
+  /vip:
+    get:
+      operationId: listVipCodes
+      tags: [vip]
+      summary: List all VIP codes (admin)
+      responses:
+        "200":
+          description: List of VIP codes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VipCode"
+    post:
+      operationId: createVipCode
+      tags: [vip]
+      summary: Create a new VIP code (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateVipBody"
+      responses:
+        "201":
+          description: Created VIP code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VipCode"
+
+  /vip/{id}:
+    delete:
+      operationId: deleteVipCode
+      tags: [vip]
+      summary: Delete a VIP code (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: Get all admin settings
+      responses:
+        "200":
+          description: Admin settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSettings"
+    put:
+      operationId: updateSettings
+      tags: [settings]
+      summary: Update admin settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSettingsBody"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSettings"
+
+  /github/configs:
+    get:
+      operationId: listGithubConfigs
+      tags: [github]
+      summary: List all GitHub config URLs (per day)
+      responses:
+        "200":
+          description: GitHub configs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GithubConfig"
+    post:
+      operationId: upsertGithubConfig
+      tags: [github]
+      summary: Set GitHub config URL for a day
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertGithubConfigBody"
+      responses:
+        "200":
+          description: Updated config
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GithubConfig"
+
+  /github/import:
+    post:
+      operationId: importGithubKeys
+      tags: [github]
+      summary: Trigger import of keys from GitHub for a day
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportGithubBody"
+      responses:
+        "200":
+          description: Import result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResult"
+
+  /keys/{keyId}/comments:
+    get:
+      operationId: listKeyComments
+      tags: [comments]
+      summary: List comments for a key
+      parameters:
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Comments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/KeyComment"
+    post:
+      operationId: createKeyComment
+      tags: [comments]
+      summary: Add a comment to a key
+      parameters:
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCommentBody"
+      responses:
+        "201":
+          description: Created comment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeyComment"
+
+  /keys/{keyId}/comments/{commentId}:
+    delete:
+      operationId: deleteKeyComment
+      tags: [comments]
+      summary: Delete a key comment
+      parameters:
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /analytics/overview:
+    get:
+      operationId: getAnalyticsOverview
+      tags: [analytics]
+      summary: Get analytics overview
+      responses:
+        "200":
+          description: Analytics data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsOverview"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +392,288 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    VpnKey:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        protocol:
+          type: string
+          enum: [VLESS, VMESS, TROJAN, SS, WireGuard, Amnezia, OVPN]
+        configUrl:
+          type: string
+        label:
+          type: string
+        dayOfWeek:
+          type: string
+          enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday, all]
+        isActive:
+          type: boolean
+        copyProtected:
+          type: boolean
+        createdAt:
+          type: string
+      required: [id, name, protocol, configUrl, dayOfWeek, isActive, copyProtected, createdAt]
+
+    CreateKeyBody:
+      type: object
+      properties:
+        name:
+          type: string
+        protocol:
+          type: string
+          enum: [VLESS, VMESS, TROJAN, SS, WireGuard, Amnezia, OVPN]
+        configUrl:
+          type: string
+        label:
+          type: string
+        dayOfWeek:
+          type: string
+          enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday, all]
+        isActive:
+          type: boolean
+        copyProtected:
+          type: boolean
+      required: [name, protocol, configUrl, dayOfWeek]
+
+    KeysSummary:
+      type: object
+      properties:
+        total:
+          type: integer
+        byProtocol:
+          type: object
+          additionalProperties:
+            type: integer
+        byDay:
+          type: object
+          additionalProperties:
+            type: integer
+        activeCount:
+          type: integer
+      required: [total, byProtocol, byDay, activeCount]
+
+    VipCode:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        deviceId:
+          type: string
+        expiresAt:
+          type: string
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+      required: [id, code, isActive, createdAt]
+
+    CreateVipBody:
+      type: object
+      properties:
+        code:
+          type: string
+        expiresAt:
+          type: string
+      required: [code]
+
+    VerifyVipBody:
+      type: object
+      properties:
+        code:
+          type: string
+        deviceId:
+          type: string
+      required: [code, deviceId]
+
+    VipVerifyResult:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        expiresAt:
+          type: string
+        message:
+          type: string
+      required: [valid, message]
+
+    AdminSettings:
+      type: object
+      properties:
+        adminPassword:
+          type: string
+        currentTheme:
+          type: string
+          enum: [default, steampunk, cyberneon, void, sakura]
+        copyProtectionEnabled:
+          type: boolean
+        githubAutoImportEnabled:
+          type: boolean
+        aiIdeEnabled:
+          type: boolean
+        aiModeratorEnabled:
+          type: boolean
+        aiInstructionsEnabled:
+          type: boolean
+        aiCommsEnabled:
+          type: boolean
+        aiAnimationsEnabled:
+          type: boolean
+        aiFailSafeEnabled:
+          type: boolean
+        aiSpeedTestEnabled:
+          type: boolean
+        aiThemeEnabled:
+          type: boolean
+        aiPaymentsEnabled:
+          type: boolean
+        aiAnalyticsEnabled:
+          type: boolean
+        aiCustomerSupportEnabled:
+          type: boolean
+      required:
+        - currentTheme
+        - copyProtectionEnabled
+        - githubAutoImportEnabled
+        - aiIdeEnabled
+        - aiModeratorEnabled
+        - aiInstructionsEnabled
+        - aiCommsEnabled
+        - aiAnimationsEnabled
+        - aiFailSafeEnabled
+        - aiSpeedTestEnabled
+        - aiThemeEnabled
+        - aiPaymentsEnabled
+        - aiAnalyticsEnabled
+        - aiCustomerSupportEnabled
+
+    UpdateSettingsBody:
+      type: object
+      properties:
+        adminPassword:
+          type: string
+        currentTheme:
+          type: string
+          enum: [default, steampunk, cyberneon, void, sakura]
+        copyProtectionEnabled:
+          type: boolean
+        githubAutoImportEnabled:
+          type: boolean
+        aiIdeEnabled:
+          type: boolean
+        aiModeratorEnabled:
+          type: boolean
+        aiInstructionsEnabled:
+          type: boolean
+        aiCommsEnabled:
+          type: boolean
+        aiAnimationsEnabled:
+          type: boolean
+        aiFailSafeEnabled:
+          type: boolean
+        aiSpeedTestEnabled:
+          type: boolean
+        aiThemeEnabled:
+          type: boolean
+        aiPaymentsEnabled:
+          type: boolean
+        aiAnalyticsEnabled:
+          type: boolean
+        aiCustomerSupportEnabled:
+          type: boolean
+
+    GithubConfig:
+      type: object
+      properties:
+        id:
+          type: integer
+        dayOfWeek:
+          type: string
+          enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+        githubUrl:
+          type: string
+        lastImportedAt:
+          type: string
+      required: [id, dayOfWeek, githubUrl]
+
+    UpsertGithubConfigBody:
+      type: object
+      properties:
+        dayOfWeek:
+          type: string
+          enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+        githubUrl:
+          type: string
+      required: [dayOfWeek, githubUrl]
+
+    ImportGithubBody:
+      type: object
+      properties:
+        dayOfWeek:
+          type: string
+          enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+      required: [dayOfWeek]
+
+    ImportResult:
+      type: object
+      properties:
+        imported:
+          type: integer
+        skipped:
+          type: integer
+        message:
+          type: string
+      required: [imported, skipped, message]
+
+    KeyComment:
+      type: object
+      properties:
+        id:
+          type: integer
+        keyId:
+          type: integer
+        comment:
+          type: string
+        aiFlagged:
+          type: boolean
+        createdAt:
+          type: string
+      required: [id, keyId, comment, aiFlagged, createdAt]
+
+    CreateCommentBody:
+      type: object
+      properties:
+        comment:
+          type: string
+      required: [comment]
+
+    AnalyticsOverview:
+      type: object
+      properties:
+        totalKeys:
+          type: integer
+        totalVipCodes:
+          type: integer
+        activeVipCodes:
+          type: integer
+        keysByProtocol:
+          type: object
+          additionalProperties:
+            type: integer
+        keysByDay:
+          type: object
+          additionalProperties:
+            type: integer
+        recentKeys:
+          type: array
+          items:
+            $ref: "#/components/schemas/VpnKey"
+        totalComments:
+          type: integer
+      required: [totalKeys, totalVipCodes, activeVipCodes, keysByProtocol, keysByDay, recentKeys, totalComments]
